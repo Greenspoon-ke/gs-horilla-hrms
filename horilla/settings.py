@@ -258,6 +258,16 @@ LEAVE_CARRY_EXEMPT_SKIP_EXPIRY = env.bool(
 # into leave requests by convert_leave_allocations. Set it to the deploy date.
 LEAVE_ALLOCATION_CUTOVER = env("LEAVE_ALLOCATION_CUTOVER", default="2026-10-15")
 
+# Password reset limits per rolling hour (gs_custom/reset_limits.py).
+# Reset emails sent to one login.
+PASSWORD_RESET_PER_ACCOUNT_PER_HOUR = env.int(
+    "PASSWORD_RESET_PER_ACCOUNT_PER_HOUR", default=3
+)
+# Requests to the public page from one IP; staff in one office share an IP.
+PASSWORD_RESET_PER_IP_PER_HOUR = env.int("PASSWORD_RESET_PER_IP_PER_HOUR", default=20)
+# Reset emails sent from the public page in total.
+PASSWORD_RESET_TOTAL_PER_HOUR = env.int("PASSWORD_RESET_TOTAL_PER_HOUR", default=60)
+
 # Production settings
 if not DEBUG:
     SECURE_BROWSER_XSS_FILTER = True

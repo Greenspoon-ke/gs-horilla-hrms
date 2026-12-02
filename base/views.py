@@ -170,6 +170,7 @@ from employee.models import (
     EmployeeWorkInformation,
     ProfileEditFeature,
 )
+from gs_custom.reset_limits import reset_refusal
 from horilla import horilla_apps
 from horilla.decorators import (
     delete_permission,
@@ -676,6 +677,10 @@ class HorillaPasswordResetView(PasswordResetView):
         # Case-insensitive like login_user: people type their address in
         # whatever case their keyboard gives them.
         user = User.objects.filter(username__iexact=username).first()
+        refusal = reset_refusal(self.request, username, user)
+        if refusal:
+            messages.info(self.request, refusal)
+            return redirect("forgot-password")
         if user:
             opts = {
                 "use_https": self.request.is_secure(),
@@ -722,6 +727,10 @@ class EmployeePasswordResetView(PasswordResetView):
 
             username = form.cleaned_data["email"]
             user = User.objects.filter(username__iexact=username).first()
+            refusal = reset_refusal(self.request, username, user, public=False)
+            if refusal:
+                messages.info(self.request, refusal)
+                return HttpResponseRedirect(self.request.META.get("HTTP_REFERER", "/"))
             if user:
                 opts = {
                     "use_https": self.request.is_secure(),
