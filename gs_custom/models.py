@@ -33,3 +33,29 @@ class DepartmentDeputy(models.Model):
 
     def __str__(self):
         return f"{self.employee} → {self.department}"
+
+
+class PasswordResetAttempt(models.Model):
+    """
+    One request to the password reset pages, kept so gs_custom.reset_limits
+    can count recent requests across gunicorn workers (each worker has its
+    own memory, so an in-process counter would not hold).
+    """
+
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    # The address as typed, lowercased; kept for unknown addresses too.
+    username = models.CharField(max_length=254)
+    user = models.ForeignKey(
+        "auth.User",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    ip = models.CharField(max_length=45, blank=True)
+    sent = models.BooleanField(default=False)
+    # Empty when allowed, else which limit refused it.
+    refused = models.CharField(max_length=20, blank=True)
+
+    def __str__(self):
+        return f"{self.created_at:%Y-%m-%d %H:%M} {self.username} {self.refused or 'ok'}"
