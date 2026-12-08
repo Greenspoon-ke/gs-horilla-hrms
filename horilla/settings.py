@@ -239,11 +239,21 @@ USE_TZ = True
 # Days of unused Annual Leave carried into the next year.
 LEAVE_CARRY_CAP = env("LEAVE_CARRY_CAP", default="10")
 # Department names (comma-separated) with their own cap and expiry rule
-# (packing, picking and private label). A name not in the database refuses
-# every accrual run.
+# (packing, picking, private label and the warehouse teams). A name not in the
+# database refuses every accrual run.
 LEAVE_CARRY_EXEMPT_DEPARTMENTS = env.list(
     "LEAVE_CARRY_EXEMPT_DEPARTMENTS",
-    default=["Packing", "Packing and Picking", "Private Label"],
+    default=[
+        "Packing",
+        "Packing and Picking",
+        "Private Label",
+        "Warehouse - Regen",
+        "Warehouse - Regal",
+        "Warehouse",
+        "Warehouse Regal",
+        "WH-Regal",
+        "Operations & Warehouse",
+    ],
 )
 # Cap for those departments; empty means no limit (HR has not agreed one yet).
 LEAVE_CARRY_EXEMPT_CAP = env("LEAVE_CARRY_EXEMPT_CAP", default="")
