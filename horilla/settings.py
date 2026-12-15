@@ -267,6 +267,9 @@ LEAVE_CARRY_EXEMPT_SKIP_EXPIRY = env.bool(
 # real grants: the Annual Leave rebuild adds them. Earlier ones are converted
 # into leave requests by convert_leave_allocations. Set it to the deploy date.
 LEAVE_ALLOCATION_CUTOVER = env("LEAVE_ALLOCATION_CUTOVER", default="2026-10-15")
+# Most Annual Leave rows on accrual one accrual run may touch; above it the run
+# refuses for a person to check. About twice the 2026 headcount.
+LEAVE_ACCRUAL_MAX_ROWS = env("LEAVE_ACCRUAL_MAX_ROWS", default="600")
 
 # Password reset limits per rolling hour (gs_custom/reset_limits.py).
 # Reset emails sent to one login.

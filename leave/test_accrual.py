@@ -516,3 +516,45 @@ class LeaveTakenTests(AccrualTestCase):
     def test_row_off_accrual_keeps_lifetime_total(self):
         row = self.balance(self.person, 10, 0)
         self.assertEqual(row.leave_taken(), 17)
+
+
+class RowLimitTests(AccrualTestCase):
+    """The safety limit counts only rows on accrual, and is a setting."""
+
+    def two_on_accrual(self):
+        return [
+            self.balance(
+                self.employee(code, date(2026, 1, 5)), 0, 0, marker=date(2026, 9, 1)
+            )
+            for code in ("GSL001", "GSL002")
+        ]
+
+    @override_settings(LEAVE_ACCRUAL_MAX_ROWS="2")
+    def test_rows_not_on_accrual_do_not_count(self):
+        rows = self.two_on_accrual()
+        # Former staff's rows, never on accrual: before, these stopped the run.
+        for code in ("GSL003", "GSL004", "GSL005"):
+            self.balance(self.employee(code, date(2025, 3, 1), active=False))
+        self.daily(TODAY)
+        for row in rows:
+            self.assertEqual(self.values(row), (2, 0, date(2026, 10, 1)))
+
+    @override_settings(LEAVE_ACCRUAL_MAX_ROWS="1")
+    def test_more_rows_on_accrual_than_the_limit_refuses_and_writes_nothing(self):
+        rows = self.two_on_accrual()
+        with self.assertRaisesMessage(AccrualRefused, "safety limit of 1"):
+            self.daily(TODAY)
+        for row in rows:
+            self.assertEqual(self.values(row), (0, 0, date(2026, 9, 1)))
+
+    def test_a_bad_limit_setting_refuses(self):
+        self.two_on_accrual()
+        for value in ("lots", "0", "-5"):
+            with self.subTest(value=value), override_settings(
+                LEAVE_ACCRUAL_MAX_ROWS=value
+            ):
+                with self.assertRaises(AccrualRefused):
+                    self.daily(TODAY)
+
+    def test_default_limit_is_600(self):
+        self.assertEqual(settings.LEAVE_ACCRUAL_MAX_ROWS, "600")
