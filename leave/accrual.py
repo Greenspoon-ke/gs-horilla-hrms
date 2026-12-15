@@ -78,7 +78,8 @@ JOIN_CUTOFF_DAY = 20
 ACCRUAL_EPOCH = date(2026, 1, 1)
 # 2026-08-05 is shared by 61 active staff: an import date, not a real start.
 UNTRUSTED_JOIN_DATES = frozenset({date(2026, 8, 5)})
-MAX_ROWS = 300
+# Default for LEAVE_ACCRUAL_MAX_ROWS (horilla/settings.py).
+DEFAULT_MAX_ROWS = 600
 NAIROBI = ZoneInfo("Africa/Nairobi")
 # Arbitrary constant; identifies this job's PostgreSQL advisory lock.
 ADVISORY_LOCK_KEY = 7_302_026
@@ -334,12 +335,30 @@ def check_accrual_type(leave_type):
             f"{leave_type.carryforward_type!r}, expected reset=False and "
             f"{REQUIRED_CARRY_TYPE!r} (run leave_cleanup_setup)."
         )
-    row_count = AvailableLeave._base_manager.filter(leave_type_id=leave_type).count()
-    if row_count > MAX_ROWS:
+    # Only rows on accrual count: the daily run touches nothing else, and
+    # counting former staff's rows stopped every run once the total passed 300.
+    row_count = AvailableLeave._base_manager.filter(
+        leave_type_id=leave_type, last_accrual_date__isnull=False
+    ).count()
+    limit = max_rows()
+    if row_count > limit:
         raise AccrualRefused(
-            f"{row_count} balance rows exceed the safety limit of {MAX_ROWS}."
+            f"{row_count} Annual Leave rows on accrual exceed the safety limit "
+            f"of {limit} (LEAVE_ACCRUAL_MAX_ROWS)."
         )
     return leave_type
+
+
+def max_rows():
+    """LEAVE_ACCRUAL_MAX_ROWS; a typo refuses the run instead of guessing."""
+    raw = str(getattr(settings, "LEAVE_ACCRUAL_MAX_ROWS", DEFAULT_MAX_ROWS)).strip()
+    try:
+        limit = int(raw)
+    except ValueError:
+        raise AccrualRefused("LEAVE_ACCRUAL_MAX_ROWS must be a whole number.") from None
+    if limit < 1:
+        raise AccrualRefused("LEAVE_ACCRUAL_MAX_ROWS must be 1 or more.")
+    return limit
 
 
 def accrual_leave_type():
