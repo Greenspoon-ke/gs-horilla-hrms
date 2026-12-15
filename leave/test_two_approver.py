@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from unittest import mock
 
 from django.contrib.auth.models import Permission, User
-from django.test import Client, TestCase
+from django.test import Client, RequestFactory, TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
@@ -32,6 +32,8 @@ from leave.models import (
     LeaveType,
 )
 from leave.tests import add_missing_user_column, make_employee
+from leave.threading import LeaveMailSendThread as RealLeaveMailSendThread
+from notifications.models import Notification
 
 
 class TwoApproverTestCase(TestCase):
@@ -45,6 +47,10 @@ class TwoApproverTestCase(TestCase):
         self.addCleanup(self.reset_thread)
         patcher = mock.patch("leave.views.LeaveMailSendThread")
         patcher.start()
+        self.addCleanup(patcher.stop)
+        # notify_next_approver imports the thread from leave.threading.
+        patcher = mock.patch("leave.threading.LeaveMailSendThread")
+        self.next_mail = patcher.start()
         self.addCleanup(patcher.stop)
 
         self.company = Company.objects.create(
@@ -336,3 +342,62 @@ class VisibilityTests(TwoApproverTestCase):
         self.assertContains(
             self.get(self.senior_user, "leave-request-and-approve"), "requester"
         )
+
+
+class NextApproverMailTests(TwoApproverTestCase):
+    """The next approver hears by email (and in the app) on web and API."""
+
+    def mails(self):
+        return [
+            (c.kwargs["type"], c.kwargs["recipient"].pk)
+            for c in self.next_mail.call_args_list
+        ]
+
+    def test_web_step_emails_the_next_approver_and_not_after_the_last(self):
+        leave = self.make_request(self.staff)
+        self.approve(self.lead_user, leave)
+        self.assertEqual(self.mails(), [("next_approver", self.senior.pk)])
+        self.next_mail.return_value.start.assert_called_once()
+        self.approve(self.senior_user, leave)
+        self.assertEqual(self.status(leave), "approved")
+        self.assertEqual(len(self.mails()), 1)
+
+    def test_refused_step_sends_nothing(self):
+        leave = self.make_request(self.staff)
+        self.approve(self.senior_user, leave)
+        self.assertEqual(self.mails(), [])
+
+    def test_api_approve_emails_and_notifies_the_next_approver(self):
+        leave = self.make_request(self.staff)
+        self.api_for(self.lead_user).put(f"/api/leave/approve/{leave.id}/")
+        self.assertEqual(self.mails(), [("next_approver", self.senior.pk)])
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.senior_user, verb__contains="to validate"
+            ).exists()
+        )
+
+    def test_api_bulk_approve_emails_the_next_approver(self):
+        leave = self.make_request(self.staff)
+        self.api_for(self.lead_user).put(
+            "/api/leave/request-bulk-action/", {"leave_request_id": [leave.id]}
+        )
+        self.assertEqual(self.mails(), [("next_approver", self.senior.pk)])
+
+    def test_mail_goes_to_the_next_approver_with_the_request(self):
+        leave = self.make_request(self.staff)
+        # Imported at module load, before setUp patches leave.threading.
+        thread = RealLeaveMailSendThread(
+            RequestFactory().get("/"),
+            leave,
+            type="next_approver",
+            recipient=self.senior,
+        )
+        with mock.patch.object(thread, "send_email") as send_email:
+            thread.run()
+        subject, content, recipients, link = send_email.call_args.args
+        self.assertIn("requester", subject)
+        self.assertIn("waiting for your approval", subject)
+        self.assertIn(str(leave.start_date), content)
+        self.assertEqual(recipients, [self.senior])
+        self.assertEqual(link, leave.id)
