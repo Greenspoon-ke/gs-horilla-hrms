@@ -24,6 +24,7 @@ from leave.methods import (
     chain_step,
     filter_conditional_leave_request,
     notify_direct_grant,
+    notify_next_approver,
     revoke_allocation,
 )
 from leave.models import LeaveRequest
@@ -41,13 +42,14 @@ def forbidden():
 CHAIN_REJECT_REFUSAL = "Only this request's approvers can reject it."
 
 
-def approve_chain_step(user, leave_request, available_leave):
+def approve_chain_step(request, leave_request, available_leave):
     """
     Approve the user's Multiple Approvals step (shared by single and bulk
     approve). Returns (refusal, final): the request and the balance change
-    only when the last outstanding step is approved; a superuser approves
-    every step at once, as on the web.
+    only when the last outstanding step is approved, otherwise the next
+    approver is told; a superuser approves every step at once, as on the web.
     """
+    user = request.user
     if not user.is_superuser:
         step, is_last, refusal = chain_step(user, leave_request)
         if refusal:
@@ -56,6 +58,7 @@ def approve_chain_step(user, leave_request, available_leave):
         step.is_rejected = False
         step.save()
         if not is_last:
+            notify_next_approver(request, leave_request)
             return None, False
     else:
         LeaveRequestConditionApproval.objects.filter(
@@ -788,7 +791,7 @@ class LeaveRequestApproveAPIView(APIView):
                 leave_request.save()
             else:
                 refusal, final = approve_chain_step(
-                    request.user, leave_request, available_leave
+                    request, leave_request, available_leave
                 )
                 if refusal:
                     return Response({"error": refusal}, status=403)
@@ -984,7 +987,7 @@ class LeaveRequestBulkApproveDeleteAPIview(APIView):
                 if leave_request.multiple_approvals():
                     # Upstream approved chained requests outright here.
                     refusal, _final = approve_chain_step(
-                        request.user, leave_request, available_leave
+                        request, leave_request, available_leave
                     )
                     if refusal:
                         skipped.append(leave_request.id)

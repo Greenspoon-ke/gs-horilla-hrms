@@ -67,8 +67,8 @@ from leave.methods import (
     filter_conditional_leave_request,
     hide_pending_chains,
     holiday_dates_list,
-    next_chain_approver,
     notify_direct_grant,
+    notify_next_approver,
     revoke_allocation,
 )
 from leave.models import *
@@ -1045,19 +1045,7 @@ def leave_request_approve(request, id, emp_id=None):
                         available_leave.save()
                         send_notification = True
                     else:
-                        next_approver = next_chain_approver(leave_request)
-                        with contextlib.suppress(Exception):
-                            notify.send(
-                                request.user.employee_get,
-                                recipient=next_approver.employee_user_id,
-                                verb="You have a new leave request to validate.",
-                                verb_ar="لديك طلب إجازة جديد يجب التحقق منه.",
-                                verb_de="Sie haben eine neue Urlaubsanfrage zur Validierung.",
-                                verb_es="Tiene una nueva solicitud de permiso que debe validar.",
-                                verb_fr="Vous avez une nouvelle demande de congé à valider.",
-                                icon="people-circle",
-                                redirect=f"/leave/request-view?id={leave_request.id}",
-                            )
+                        notify_next_approver(request, leave_request)
             messages.success(request, _("Leave request approved successfully.."))
             if send_notification:
                 with contextlib.suppress(Exception):

@@ -14,11 +14,13 @@ logger = logging.getLogger(__name__)
 
 class LeaveMailSendThread(Thread):
 
-    def __init__(self, request, leave_request, type):
+    def __init__(self, request, leave_request, type, recipient=None):
         Thread.__init__(self)
         self.request = request
         self.leave_request = leave_request
         self.type = type
+        # "next_approver": the employee whose Multiple Approvals step is next.
+        self.recipient = recipient
         self.host = request.get_host()
         self.protocol = "https" if request.is_secure() else "http"
 
@@ -91,6 +93,15 @@ class LeaveMailSendThread(Thread):
             content = f"This is to inform you that the leave request has been approved. If you have any questions or require further information, feel free to reach out to the {reporting_manager}."
 
             self.send_email(subject, content, [owner], self.leave_request.id)
+
+        elif self.type == "next_approver":
+            owner = self.leave_request.employee_id
+            leave = self.leave_request
+
+            subject = f"Leave request from {owner} is waiting for your approval"
+            content = f"This is to inform you that the leave request from {owner} ({leave.leave_type_id}, {leave.start_date} to {leave.end_date}, {leave.requested_days:g} days) has been approved at the previous step and now needs your approval. It is final only once you approve it."
+
+            self.send_email(subject, content, [self.recipient], leave.id)
 
         elif self.type == "reject":
             owner = self.leave_request.employee_id

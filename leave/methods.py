@@ -286,6 +286,39 @@ def next_chain_approver(leave_request):
     return step.manager_id if step else None
 
 
+def notify_next_approver(request, leave_request):
+    """
+    Tell the next approver in a Multiple Approvals chain, in the app and by
+    email, that a request is waiting for them. Shared by the web and API
+    approve paths. Upstream only sent the in-app notification, from the web
+    view, so an approver who did not log in never heard of the request.
+    """
+    from leave.threading import LeaveMailSendThread
+    from notifications.signals import notify
+
+    next_approver = next_chain_approver(leave_request)
+    if next_approver is None:
+        return
+    with contextlib.suppress(Exception):
+        notify.send(
+            request.user.employee_get,
+            recipient=next_approver.employee_user_id,
+            verb="You have a new leave request to validate.",
+            verb_ar="لديك طلب إجازة جديد يجب التحقق منه.",
+            verb_de="Sie haben eine neue Urlaubsanfrage zur Validierung.",
+            verb_es="Tiene una nueva solicitud de permiso que debe validar.",
+            verb_fr="Vous avez une nouvelle demande de congé à valider.",
+            icon="people-circle",
+            redirect=f"/leave/request-view?id={leave_request.id}",
+        )
+    # The thread renders a template and may add a message, so it needs
+    # Django's request, not DRF's wrapper.
+    http_request = getattr(request, "_request", request)
+    LeaveMailSendThread(
+        http_request, leave_request, type="next_approver", recipient=next_approver
+    ).start()
+
+
 def chain_rejecter_step(user, leave_request):
     """
     The step a non-superuser rejects through on a request with a Multiple
