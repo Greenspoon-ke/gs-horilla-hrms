@@ -8,8 +8,10 @@ Synthetic data only. The test runner never touches the real database.
 import shutil
 import tempfile
 from datetime import date, datetime
+from unittest import mock
 
 from django.conf import settings
+from django.template.loader import render_to_string
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
@@ -76,10 +78,10 @@ class AccrualTestCase(TestCase):
         row.save()
         return row
 
-    def approved(self, employee, start, days):
+    def approved(self, employee, start, days, leave_type=None):
         request = LeaveRequest(
             employee_id=employee,
-            leave_type_id=self.annual,
+            leave_type_id=leave_type or self.annual,
             start_date=start,
             end_date=start,
             description="test",
@@ -513,9 +515,39 @@ class LeaveTakenTests(AccrualTestCase):
         row = self.balance(self.person, 0, 10, marker=date(2027, 1, 1))
         self.assertEqual(row.leave_taken(), 0)
 
-    def test_row_off_accrual_keeps_lifetime_total(self):
-        row = self.balance(self.person, 10, 0)
-        self.assertEqual(row.leave_taken(), 17)
+    def test_annual_leave_off_accrual_counts_this_year_only(self):
+        # HR stopped accrual for this person: still this year, not lifetime (17).
+        row = self.balance(self.person, 7, 0)
+        with mock.patch("leave.accrual.nairobi_today", return_value=date(2026, 12, 21)):
+            self.assertEqual(row.leave_year(), 2026)
+            self.assertEqual(row.leave_taken(), 4)
+
+    def test_next_years_leave_is_not_counted_in_this_year(self):
+        self.approved(self.person, date(2027, 1, 4), 10)
+        row = self.balance(self.person, 10, 0, marker=date(2026, 12, 1))
+        self.assertEqual(row.leave_taken(), 4)
+
+    def test_other_leave_types_keep_the_lifetime_total(self):
+        sick = LeaveType.objects.create(name="Sick Leave", total_days=14)
+        for start in (date(2025, 10, 13), date(2026, 3, 6)):
+            self.approved(self.person, start, 3, leave_type=sick)
+        row = AvailableLeave.objects.create(
+            employee_id=self.person, leave_type_id=sick, available_days=8
+        )
+        self.assertIsNone(row.leave_year())
+        self.assertEqual(row.leave_taken(), 6)
+
+    def test_my_leave_card_names_the_year_for_annual_leave_only(self):
+        sick = LeaveType.objects.create(name="Sick Leave", total_days=14)
+        annual = self.balance(self.person, 10, 0, marker=date(2026, 11, 1))
+        sick_row = AvailableLeave.objects.create(
+            employee_id=self.person, leave_type_id=sick, available_days=14
+        )
+        html = render_to_string(
+            "leave/user_leave/user_leave.html", {"user_leaves": [annual, sick_row]}
+        )
+        self.assertIn("Leave taken in 2026 :4", html)
+        self.assertIn("Total Leave taken :0", html)
 
 
 class RowLimitTests(AccrualTestCase):

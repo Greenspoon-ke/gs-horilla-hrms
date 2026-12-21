@@ -37,7 +37,7 @@
                 <span class="oh-kanban-card__subtitle">{% trans "Carryforward Leave Days" %} :
                     {{user_leave.carryforward_days}}</span><br>
                 <span class="oh-kanban-card__subtitle">{% trans "Total Leave Days" %} : {% if user_leave.leave_type_id.limit_leave %}{{user_leave.total_leave_days}}{% else %}{% trans "No Limit" %}{% endif %}</span><br>
-                <span class="oh-kanban-card__subtitle">{% trans "Total Leave taken" %} :{{user_leave.leave_taken}}</span>
+                <span class="oh-kanban-card__subtitle">{% if user_leave.leave_year %}{% blocktrans with year=user_leave.leave_year %}Leave taken in {{ year }}{% endblocktrans %}{% else %}{% trans "Total Leave taken" %}{% endif %} :{{user_leave.leave_taken}}</span>
             </div>
         </div>
         {% endfor %}

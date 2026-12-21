@@ -526,18 +526,35 @@ class AvailableLeave(HorillaModel):
 
         return reset_date
 
+    def leave_year(self):
+        """
+        The leave year the used-days figure covers, or None for a lifetime
+        total. Annual Leave shows one year next to a balance that is that
+        year's too; other types never reset, so their lifetime total matches.
+        """
+        from leave.accrual import is_accrual_type, nairobi_today
+
+        # The marker moves into January when December is credited and the year
+        # closes, so its year is the open one.
+        if self.last_accrual_date is not None:
+            return self.last_accrual_date.year
+        # Annual Leave taken off accrual (accrual stopped by HR) still counts
+        # this year only, not every day since the person was added.
+        if is_accrual_type(self.leave_type_id):
+            return nairobi_today().year
+        return None
+
     def leave_taken(self):
         requests = LeaveRequest.objects.filter(
             leave_type_id=self.leave_type_id,
             employee_id=self.employee_id,
             status="approved",
         )
-        # Rows on monthly accrual show this leave year's use only, next to a
-        # balance that is this year's too. The marker moves into January when
-        # December is credited and the year closes, so its year is the open one.
-        if self.last_accrual_date is not None:
+        year = self.leave_year()
+        if year is not None:
+            # Leave across a year end counts in the year it starts.
             requests = requests.filter(
-                start_date__gte=date(self.last_accrual_date.year, 1, 1)
+                start_date__gte=date(year, 1, 1), start_date__lt=date(year + 1, 1, 1)
             )
         leave_taken = requests.aggregate(total_sum=Sum("requested_days"))
 

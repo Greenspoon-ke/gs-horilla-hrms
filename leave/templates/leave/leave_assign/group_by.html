@@ -134,7 +134,7 @@
                     {% endif %}
                   </div>
                   <div class="oh-sticky-table__td">
-                    {{available_leave.leave_taken}}
+                    {{available_leave.leave_taken}}{% if available_leave.leave_year %} ({{available_leave.leave_year}}){% endif %}
                   </div>
                   <div class="oh-sticky-table__td dateformat_changer">
                     {{available_leave.assigned_date}}
